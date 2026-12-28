@@ -1,0 +1,41 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>抖音视频下载</title>
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#eee;padding:20px;max-width:640px;margin:auto}h1{font-size:22px}textarea{width:100%;height:90px;border-radius:12px;border:1px solid #444;background:#1c1c1c;color:#eee;padding:12px;box-sizing:border-box;font-size:15px}button{width:100%;padding:14px;border:0;border-radius:12px;background:#fe2c55;color:#fff;font-size:17px;margin-top:12px}button:disabled{opacity:.5}.card{background:#1c1c1c;border-radius:14px;padding:14px;margin-top:16px}video{width:100%;border-radius:10px;background:#000}a.dl{display:block;text-align:center;background:#25f4ee;color:#000;font-weight:700;padding:14px;border-radius:12px;margin-top:12px;text-decoration:none}.tip{color:#999;font-size:13px;line-height:1.6}#msg{margin-top:12px;color:#ffb3c1;white-space:pre-wrap}</style></head>
+<body><h1>抖音视频下载（无水印）</h1>
+<p class="tip">抖音里点「分享 → 复制链接」，把整段文案粘贴到下面，点解析。</p>
+<textarea id="in" placeholder="粘贴抖音分享文案或链接…"></textarea>
+<button id="btn">解析视频</button>
+<div id="msg"></div><div id="out"></div>
+<p class="tip">下载提示：点「下载视频」后若直接播放，长按视频选择保存，或用浏览器菜单「下载」。仅支持公开作品。</p>
+<script>
+const $=id=>document.getElementById(id);
+function extractUrl(t){const m=t.match(/https?:\/\/[^\s，。]+/);return m?m[0]:null}
+function findItem(o){if(!o||typeof o!=='object')return null;if(o.video&&o.video.play_addr&&o.video.play_addr.url_list)return o;for(const v of Object.values(o)){const r=findItem(v);if(r)return r}return null}
+function parseHtml(html){const m=html.match(/window\._ROUTER_DATA\s*=\s*(\{[\s\S]*?\})<\/script>/);if(!m)throw new Error('页面里没找到作品数据');return findItem(JSON.parse(m[1]))}
+async function fetchText(url){const r=await fetch(url,{redirect:'follow'});if(!r.ok)throw new Error('HTTP '+r.status);return await r.text()}
+async function resolveShare(url){
+  const r=await fetch('/api/parse?url='+encodeURIComponent(url));
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
+  return {desc:d.title,video:{play_addr:{url_list:[d.play]},cover:{url_list:[d.cover]}}};
+}
+$('btn').onclick=async()=>{
+  const url=extractUrl($('in').value);
+  $('out').innerHTML='';$('msg').textContent='';
+  if(!url){$('msg').textContent='没找到链接，请粘贴抖音分享文案。';return}
+  $('btn').disabled=true;$('btn').textContent='解析中…';
+  try{
+    let shareUrl=url;
+    const idm=url.match(/douyin\.com\/(?:video|note)\/(\d+)/);
+    if(idm)shareUrl='https://www.iesdouyin.com/share/video/'+idm[1]+'/';
+    const item=await resolveShare(shareUrl);
+    if(!item)throw new Error('没解析到视频，可能是私密/已删除作品。');
+    const play=item.video.play_addr.url_list[0].replace('playwm','play');
+    const cover=(item.video.cover&&item.video.cover.url_list[0])||'';
+    const title=(item.desc||'抖音视频').slice(0,80);
+    $('out').innerHTML='<div class="card"><video controls playsinline poster="'+cover+'" src="'+play+'"></video><p>'+title.replace(/</g,'&lt;')+'</p><a class="dl" href="'+play+'" download="douyin.mp4" target="_blank" rel="noopener">下载视频（无水印）</a></div>';
+  }catch(e){
+    $('msg').textContent='解析失败：'+e.message+'\n本地文件受浏览器跨域限制，换个浏览器或网络再试；也可以把链接发给老潘帮你下。';
+  }finally{$('btn').disabled=false;$('btn').textContent='解析视频'}
+};
+</script></body></html>
